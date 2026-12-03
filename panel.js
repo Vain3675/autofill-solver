@@ -267,25 +267,49 @@ async function captureShots(tab, full) {
 // ---------------- Claude API ----------------
 // One request with retries for rate limits / overload, and readable errors for everything else.
 let currentAbort = null;
+let stopRequested = false;
+const API_TIMEOUT_MS = 120000; // 2-minute timeout per attempt
+const stopBtn = $("stop");
+// Abort the in-flight request (and any retry wait) when the user presses Stop.
+function stopRequest() {
+  stopRequested = true;
+  if (currentAbort) currentAbort.abort();
+  stopBtn.disabled = true;
+}
+stopBtn.addEventListener("click", stopRequest);
 async function apiRequest(key, body) {
+  stopRequested = false;
+  stopBtn.disabled = false; stopBtn.hidden = false;
+  try { return await apiRequestLoop(key, body); }
+  finally { stopBtn.hidden = true; currentAbort = null; }
+}
+async function apiRequestLoop(key, body) {
+  const cancelled = () => new Error("Request cancelled.");
   for (let attempt = 0; ; attempt++) {
-    let res;
+    if (stopRequested) throw cancelled();
+    let res, timedOut = false;
+    // Each attempt owns its controller and timer, and always clears the timer,
+    // so a stale timeout can never abort a retry or a later solve.
+    const ctrl = new AbortController();
+    currentAbort = ctrl;
+    const timeout = setTimeout(() => { timedOut = true; ctrl.abort(); }, API_TIMEOUT_MS);
     try {
-      currentAbort = new AbortController();
-      const timeout = setTimeout(() => currentAbort.abort(), 120000); // 2-minute timeout
       res = await fetch("https://api.anthropic.com/v1/messages", {
         method: "POST",
-        signal: currentAbort.signal,
+        signal: ctrl.signal,
         headers: { "content-type": "application/json", "x-api-key": key, "anthropic-version": "2023-06-01",
                    "anthropic-dangerous-direct-browser-access": "true" },
         body: JSON.stringify(body)
       });
-      clearTimeout(timeout);
     } catch (e) {
-      if (e.name === "AbortError") throw new Error("Request cancelled.");
+      if (e.name === "AbortError") {
+        if (stopRequested) throw cancelled();
+        if (timedOut) throw new Error("Claude took longer than 2 minutes to respond. Try again, or solve fewer questions at a time.");
+        throw cancelled();
+      }
       if (attempt < 2) { await sleep(1500 * (attempt + 1)); continue; }
       throw new Error("Couldn't reach api.anthropic.com — check your internet connection.");
-    }
+    } finally { clearTimeout(timeout); }
     let data = null;
     try { data = await res.json(); } catch (e) { /* not JSON (e.g. a proxy error page) */ }
     if (res.ok && data) return data;
@@ -294,6 +318,7 @@ async function apiRequest(key, body) {
       const wait = +(res.headers.get("retry-after") || 0) * 1000 || 2000 * 2 ** attempt;
       setStatus(`Claude is busy (${res.status}) — retrying in ${Math.round(wait / 1000)}s…`, "warn");
       await sleep(Math.min(wait, 20000));
+      if (stopRequested) throw cancelled();
       continue;
     }
     if (res.status === 401) throw new Error("API error: your API key was rejected. Check it in Options & AI settings.");

@@ -54,6 +54,10 @@
   #solve:hover:not(:disabled) { transform: translateY(-1px); box-shadow: 0 4px 16px rgba(124,58,237,.35); }
   #solve:active:not(:disabled) { transform: translateY(0); }
   #solve:disabled { opacity: .7; cursor: not-allowed; transform: none; box-shadow: none; }
+  #stop { width: 100%; margin-top: 6px; padding: 8px 16px; border: 1px solid var(--border); border-radius: var(--radius); font-size: 13px; font-weight: 600; cursor: pointer; color: var(--text); background: var(--surface); transition: .15s; }
+  #stop[hidden] { display: none; }
+  #stop:hover:not(:disabled) { border-color: var(--border-focus); color: var(--border-focus); }
+  #stop:disabled { opacity: .6; cursor: not-allowed; }
   .spinner { display: none; width: 14px; height: 14px; border: 2px solid rgba(255,255,255,.3); border-top-color: #fff; border-radius: 50%; animation: spin .6s linear infinite; vertical-align: middle; margin-right: 6px; }
   #solve.loading .spinner { display: inline-block; }
   @keyframes spin { to { transform: rotate(360deg); } }
@@ -132,6 +136,7 @@
 <main>
   <section id="fillTab" class="tab on">
     <button id="solve"><span class="spinner"></span><span class="label">✨ Solve with AI</span></button>
+    <button id="stop" hidden aria-label="Stop the current request">⏹ Stop</button>
     <div class="hint"><kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd> solve &amp; fill</div>
 
     <div class="card-section">
