@@ -712,9 +712,21 @@ async function solve() {
   const lines = text.split("\n");
   if ($("savestudy").checked) saveStudy(tab, pageText, mode, inventory, transcripts, lines);
 
-  let msg = `Got ${lines.length} line(s)` + (inventory ? ` for ${inventory.length} fields` : "") + ".";
+  // Count items per category for grouped drag answers
+  const HEAD_RE_STATUS = /^([^:]{1,60}):\s*(.+)$/;
+  const catCounts = {};
+  lines.forEach((l) => {
+    const m = l.trim().match(HEAD_RE_STATUS);
+    if (m) { const cat = m[1].trim(); catCounts[cat] = (catCounts[cat] || 0) + 1; }
+  });
+  const catKeys = Object.keys(catCounts);
+
+  let msg = `Got ${lines.length} item(s)` + (inventory ? ` for ${inventory.length} fields` : "") + ".";
+  if (catKeys.length) {
+    msg += "\n" + catKeys.map((c) => `  ${c}: ${catCounts[c]} item(s)`).join("\n");
+  }
   let kind = "ok";
-  if (dragInfo && dragInfo.count && lines.filter((l) => l.trim()).length !== dragInfo.count) {
+  if (dragInfo && dragInfo.count && !catKeys.length && lines.filter((l) => l.trim()).length !== dragInfo.count) {
     msg += ` ⚠ You have ${lines.filter((l) => l.trim()).length} answers for ${dragInfo.count} drop zones — check before filling.`;
     kind = "warn";
   }

@@ -676,17 +676,46 @@ export async function run(action, kind, answers, order) {
       if (!text) continue;
       const dst = task.zone || findZoneByName(task.zoneName);
       if (!dst) { misses.push(`${task.line} (box "${task.zoneName}" not found)`); continue; }
-      const src = findLabel(text);
+
+      // Re-find the label each time (DOM changes after each drag — elements move, re-order, etc.)
+      let src = findLabel(text);
+      if (!src) {
+        // Label might be scrolled out — scroll the labels container and retry
+        const labelsContainer = document.querySelector("[class*=label], [class*=Label], [aria-label*=label]");
+        if (labelsContainer) {
+          labelsContainer.scrollTop = labelsContainer.scrollHeight; // scroll to bottom
+          await wait(100);
+          src = findLabel(text);
+          if (!src) {
+            labelsContainer.scrollTop = 0; // try top too
+            await wait(100);
+            src = findLabel(text);
+          }
+        }
+      }
       if (!src) { misses.push(`${task.line} (label "${text}" not found)`); continue; }
-      dst.scrollIntoView({ block: "nearest" });
+
+      // Scroll BOTH source and destination into view before dragging
+      src.scrollIntoView({ block: "center", behavior: "instant" });
+      await wait(150);
+      // Re-read position after scroll (coordinates change when elements scroll)
+      dst.scrollIntoView({ block: "nearest", behavior: "instant" });
+      await wait(100);
+      // Scroll source again so both are visible at the same time if possible
+      src.scrollIntoView({ block: "nearest", behavior: "instant" });
+      await wait(100);
+
       const tries = working ? [working] : ["pointer", "html5", "click", "keyboard"];
       let ok = false;
       for (const name of tries) {
         await strategies[name](src, dst);
-        await wait(300);
+        await wait(400); // extra time for the page to process the drop and update DOM
         if (placed(src, dst, text)) { ok = true; working = name; break; }
       }
       if (ok) filled++; else misses.push(String(task.line));
+
+      // Small delay between drags to let the page settle (new slots may appear, layout may shift)
+      if (ok) await wait(200);
     }
     window.__lblDragStrategy = working;
     return { count: tasks.length, filled, misses, used, drag: true, strategy: working };

@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Autofill Solver",
-  "version": "9.4",
+  "version": "9.5",
   "description": "Solve and fill text boxes, dropdowns, radio groups, drag-and-drop and listening activities in any subject or language, and keep a study list.",
   "permissions": [
     "activeTab",
