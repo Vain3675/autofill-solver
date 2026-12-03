@@ -1,0 +1,4 @@
+<!doctype html><meta charset=utf-8><style>[role=radio]{display:inline-block;width:80px;height:24px;border:1px solid #888;margin:4px}</style>
+<div role=radiogroup id=g1><div role=radio aria-checked=false data-value="Yes" id=g1a>Yes</div><div role=radio aria-checked=false data-value="No" id=g1b>No</div></div>
+<div role=radiogroup id=g2><div role=radio aria-checked=false data-value="Maybe" id=g2a>Maybe</div><div role=radio aria-checked=false data-value="Never" id=g2b>Never</div></div>
+<script>document.querySelectorAll('[role=radio]').forEach(r=>r.addEventListener('click',()=>{r.parentElement.querySelectorAll('[role=radio]').forEach(x=>x.setAttribute('aria-checked',String(x===r)))}))</script>
