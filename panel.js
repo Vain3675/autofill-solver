@@ -17,6 +17,26 @@ let busy = false;
 
 function setStatus(text, kind = "") { statusEl.textContent = text; statusEl.className = kind || (text ? "info" : ""); }
 
+// ---- Dark mode ----
+const applyTheme = (dark) => {
+  document.documentElement.classList.toggle("dark", dark);
+  $("themeBtn").textContent = dark ? "☀️" : "🌙";
+};
+chrome.storage.local.get("darkMode", (d) => applyTheme(!!d.darkMode));
+$("themeBtn").addEventListener("click", () => {
+  const dark = !document.documentElement.classList.contains("dark");
+  chrome.storage.local.set({ darkMode: dark });
+  applyTheme(dark);
+});
+
+// ---- Loading state on solve button ----
+const setSolveLoading = (loading, text) => {
+  const btn = $("solve");
+  btn.classList.toggle("loading", loading);
+  btn.disabled = loading;
+  btn.querySelector(".label").textContent = text || (loading ? "Solving…" : "✨ Solve with AI");
+};
+
 // Turn Chrome's "can't inject here" errors into something readable.
 function friendlyError(e) {
   const m = (e && e.message) || String(e);
@@ -246,17 +266,23 @@ async function captureShots(tab, full) {
 
 // ---------------- Claude API ----------------
 // One request with retries for rate limits / overload, and readable errors for everything else.
+let currentAbort = null;
 async function apiRequest(key, body) {
   for (let attempt = 0; ; attempt++) {
     let res;
     try {
+      currentAbort = new AbortController();
+      const timeout = setTimeout(() => currentAbort.abort(), 120000); // 2-minute timeout
       res = await fetch("https://api.anthropic.com/v1/messages", {
         method: "POST",
+        signal: currentAbort.signal,
         headers: { "content-type": "application/json", "x-api-key": key, "anthropic-version": "2023-06-01",
                    "anthropic-dangerous-direct-browser-access": "true" },
         body: JSON.stringify(body)
       });
+      clearTimeout(timeout);
     } catch (e) {
+      if (e.name === "AbortError") throw new Error("Request cancelled.");
       if (attempt < 2) { await sleep(1500 * (attempt + 1)); continue; }
       throw new Error("Couldn't reach api.anthropic.com — check your internet connection.");
     }
@@ -824,16 +850,17 @@ async function solveShortResponse(tab, key) {
 
 async function solveClicked(forceFill = false) {
   if (busy) return;
-  busy = true; $("solve").disabled = true;
+  busy = true; setSolveLoading(true);
   try {
     const r = await solve();
     if (r && (forceFill || $("autofill").checked)) {
+      setSolveLoading(true, "Filling…");
       const before = statusEl.textContent;
       await go("fill");
       if (/Heard:/.test(before)) statusEl.textContent += "\n\n" + before.slice(before.indexOf("Heard:"));
     }
   } catch (e) { setStatus(friendlyError(e), "err"); }
-  finally { busy = false; $("solve").disabled = false; }
+  finally { busy = false; setSolveLoading(false); }
 }
 $("solve").addEventListener("click", () => solveClicked(false));
 
@@ -1221,7 +1248,7 @@ function renderStudy() {
     }
     cardIdx = Math.min(cardIdx, pairs.length - 1);
     const p = pairs[order[cardIdx]];
-    body.innerHTML = `<div class="card" id="card"><div class="q">${esc(p.q)}</div>${flipped ? `<div class="a">${esc(p.a)}</div>` : `<small>Click to reveal</small>`}</div>
+    body.innerHTML = `<div class="flashcard" id="card"><div class="q">${esc(p.q)}</div>${flipped ? `<div class="a">${esc(p.a)}</div>` : `<small>Click to reveal</small>`}</div>
       <div class="row"><button class="btn" id="prevC">Previous</button><button class="btn" id="nextC">Next</button></div>
       <div class="count">${cardIdx + 1} / ${pairs.length}</div>`;
     $("card").onclick = () => { flipped = !flipped; renderStudy(); };
