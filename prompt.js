@@ -53,14 +53,8 @@ If labels are pictures (not text), use the IMAGE ALT TEXT as the label. The page
 Example: if the word bank shows images with alts "bookshelf", "lamp", "rug", output those English words, NOT Spanish translations.
 
 CATEGORIZATION EXERCISES (sorting items into rooms/categories):
-When categorizing furniture/objects into rooms for Spanish class:
-- el salón / la sala (living room): sofá, sillón (armchair), alfombra (rug), cuadro (hanging picture), mesa de centro (coffee table), estante/estantería (bookshelf), televisor, cortinas
-- la habitación / el dormitorio (bedroom): cama (bed), mesita de noche (bedside table), lámpara (lamp), cómoda (dresser/chest of drawers), escritorio (desk), armario (wardrobe/closet)
-- el comedor (dining room): mesa de comedor (dining table), sillas de comedor
-- la cocina (kitchen): fregadero (kitchen sink), estufa, refrigerador/nevera
-- el baño (bathroom): lavabo (bathroom sink), bañera (bathtub), ducha, inodoro
-- ninguno de los dos / neither: items that don't clearly belong in the given categories — look at ALL the categories offered and place each item in the BEST fit. If an item could go in multiple categories, pick the MOST TYPICAL room for it.
-Think carefully: a "couch" and a "sofa" are DIFFERENT items in these exercises. Check the alt text to identify each one precisely.
+When sorting items into categories, use the PAGE TEXT and screenshots for clues about what goes where. Different textbooks categorize things differently — do NOT assume standard real-world placement. Look for vocabulary lists, chapter context, or any hint on the page about which items belong in which category.
+If a "ninguno de los dos" / "neither" category exists, it may hold more items than you'd expect. When unsure, prefer "ninguno de los dos" over guessing.
 
 NEVER output explanations, descriptions, or reasoning — ONLY the labels.
 

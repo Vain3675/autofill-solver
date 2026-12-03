@@ -1854,6 +1854,22 @@ $("fixErrors").addEventListener("click", async () => {
     let text;
     if (mode === "drag") {
       text = cleanDragResponse(raw);
+      // Expand comma-separated items into one per line (same as main solve)
+      const HEAD_FIX = /^([^:]{1,60}):\s*(.*)$/;
+      const fixLines = text.split("\n");
+      const expanded = [];
+      for (const line of fixLines) {
+        const t = line.trim();
+        if (!t) continue;
+        const m = t.match(HEAD_FIX);
+        if (m && m[2] && m[2].includes(",")) {
+          const heading = m[1].trim();
+          m[2].split(/,\s*/).filter(Boolean).forEach((item) => expanded.push(heading + ": " + item.trim()));
+        } else {
+          expanded.push(t);
+        }
+      }
+      text = expanded.join("\n");
     } else {
       const arr = parseArray(raw);
       if (arr) {
@@ -1865,20 +1881,18 @@ $("fixErrors").addEventListener("click", async () => {
     }
 
     box.value = text; save();
+    log("fix errors output: " + text.replace(/\n/g, " | "));
 
-    // Show what changed
-    const newLines = text.split("\n");
-    const changes = [];
-    newLines.forEach((line, i) => {
-      if (i < currentAnswers.length && line.trim() !== currentAnswers[i].trim()) {
-        changes.push(`#${i + 1}: "${currentAnswers[i]}" → "${line}"`);
-      }
-    });
+    // Count changes by category
+    const newLines = text.split("\n").filter((l) => l.trim());
+    const oldLines = currentAnswers.filter((l) => l.trim());
+    const oldSet = new Set(oldLines.map((l) => l.trim().toLowerCase()));
+    const changed = newLines.filter((l) => !oldSet.has(l.trim().toLowerCase()));
 
-    let msg = `Fixed ${changes.length} answer(s).`;
-    if (changes.length) msg += "\n" + changes.join("\n");
-    msg += "\n\nClick Fill to apply the new answers.";
-    setStatus(msg, changes.length ? "ok" : "warn");
+    let msg = `Got ${newLines.length} items. ${changed.length} changed from before.`;
+    if (changed.length) msg += "\nChanged:\n" + changed.map((l) => "  → " + l).join("\n");
+    msg += "\n\nReset All on the page, then click Fill.";
+    setStatus(msg, changed.length ? "ok" : "warn");
 
     // Auto-fill if the option is on
     if ($("autofill").checked) {
