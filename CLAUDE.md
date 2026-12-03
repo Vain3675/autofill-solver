@@ -25,7 +25,13 @@ Keep the summary under 72 characters. Use the body for details when needed.
 ## Architecture
 
 - **manifest.json** — Chrome extension manifest (V3)
-- **panel.html / panel.js** — Side panel UI and orchestration (solve flow, API calls, fill triggers)
+- **panel.html / panel.js** — Side panel entry point (loaded as an ES module, no build step): theme, tabs, fill/preview/pick, solve flows, audio flows
+- **core.js** — Shared panel helpers: DOM handles, status line, debug log, shared `state` and `hooks`
+- **settings.js** — Settings load/save and model selection
+- **api.js** — Claude API client (retries, continuation) and response parsers
+- **capture.js** — Screenshots and full-resolution content images
+- **study.js** — Study list: saving, flashcards, CSV export
+- **webassign-ui.js** — WebAssign panel logic: solve, fill, fix errors, graph tools
 - **page.js** — Injected into the page via `chrome.scripting.executeScript`; handles field detection, sorting, filling, drag simulation
 - **prompt.js** — System prompts for Claude (main, WebAssign, short response)
 - **audio.js** — Audio capture and Whisper transcription
