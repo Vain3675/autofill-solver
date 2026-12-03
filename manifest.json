@@ -1,0 +1,36 @@
+{
+  "manifest_version": 3,
+  "name": "Autofill Solver",
+  "version": "9.4",
+  "description": "Solve and fill text boxes, dropdowns, radio groups, drag-and-drop and listening activities in any subject or language, and keep a study list.",
+  "permissions": [
+    "activeTab",
+    "scripting",
+    "sidePanel",
+    "storage",
+    "tabCapture"
+  ],
+  "host_permissions": [
+    "<all_urls>"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "side_panel": {
+    "default_path": "panel.html"
+  },
+  "action": {
+    "default_title": "Open Autofill panel"
+  },
+  "commands": {
+    "solve-fill": {
+      "suggested_key": {
+        "default": "Alt+Shift+S"
+      },
+      "description": "Solve with AI and fill the current activity"
+    }
+  },
+  "content_security_policy": {
+    "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'"
+  }
+}
