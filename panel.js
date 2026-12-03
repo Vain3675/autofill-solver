@@ -64,7 +64,7 @@ const HELP = {
   short: "Reads the question from the page and writes a short response. Set a Reference URL in Options for textbook-based answers.",
   drag: "One label per box in order, or a box name with a colon followed by its labels, like “Category:”."
 };
-const CHECKS = ["autofill", "useaudio", "fullpage", "savestudy", "autosave", "autoreload"];
+const CHECKS = ["autofill", "useaudio", "fullpage", "savestudy", "autosave", "autoreload", "skipAudio"];
 const DEFAULT_MODEL = "claude-sonnet-5-5", FAST_MODEL = "claude-haiku-5-5";
 const modelName = () => ($("speed").value === "fast" ? FAST_MODEL : ($("model").value.trim() || DEFAULT_MODEL));
 function updateMode() {
@@ -433,7 +433,7 @@ async function solve() {
   const pageText = (frameText.length > 200 ? frameText : longest).slice(0, 14000);
 
   let transcripts = null;
-  if ($("useaudio").checked && !isWebAssign(tab)) {
+  if ($("useaudio").checked && !$("skipAudio").checked && !isWebAssign(tab)) {
     try {
       const play = await findPlayButtons(tab.id);
       if (play.nums.length) {
@@ -566,8 +566,13 @@ async function solve() {
   let raw, text;
   try { raw = await ask(); } catch (e) { setStatus(e.message, "err"); return null; }
   if (/NEED AUDIO:/i.test(raw)) {
-    // Check if there's already a transcript/description in the page text that the AI missed
-    if (/transcript|description.*video|víctor.*barra|descripci/i.test(pageText)) {
+    if ($("skipAudio").checked) {
+      // User explicitly wants text-only — force the AI to answer from page text
+      setStatus("Retrying without audio…");
+      messages.push({ role: "assistant", content: raw });
+      messages.push({ role: "user", content: "IGNORE the audio. The user wants you to answer based ONLY on the page text and screenshots. The words/phrases are shown in the page text — use your knowledge of Spanish pronunciation, grammar, and vocabulary to answer. Do NOT output NEED AUDIO." });
+      try { raw = await ask(); } catch (e) { setStatus(e.message, "err"); return null; }
+    } else if (/transcript|description.*video|víctor.*barra|descripci/i.test(pageText)) {
       // There IS transcript text — tell the AI to use it instead of asking for audio
       setStatus("Retrying — transcript found in page text…");
       messages.push({ role: "assistant", content: raw });
@@ -575,7 +580,7 @@ async function solve() {
       try { raw = await ask(); } catch (e) { setStatus(e.message, "err"); return null; }
     }
     if (/NEED AUDIO:/i.test(raw)) {
-      setStatus("This activity needs audio. Try:\n• Click 'Descriptive Transcript' on the page to expand it, then Solve again\n• Use 🔊 Grab audio to download and transcribe clips\n• Turn on 'Transcribe audio clips' in Options", "err");
+      setStatus("This activity needs audio. Try:\n• Check 'Skip audio' to answer from text only\n• Click 'Descriptive Transcript' on the page to expand it, then Solve again\n• Use 🔊 Grab audio to download and transcribe clips", "err");
       return null;
     }
   }
