@@ -780,7 +780,7 @@ export async function run(action, kind, answers, order) {
   if (numbered) {
     const queue = new Map();
     nonBlank.forEach((l) => { const m = l.match(NUM_LINE); if (!m) return; const k = +m[1]; if (!queue.has(k)) queue.set(k, []); queue.get(k).push(m[2].trim()); });
-    qnums = sorted.map((f) => { const L = labelNumberFor(f.el); return L ? L.num : null; });
+    qnums = sorted.map((f) => { const ln = listNumberFor(f.el); if (known(ln)) return ln; const L = labelNumberFor(f.el); return L ? L.num : null; });
     want = qnums.map((k) => (k !== null && queue.has(k) && queue.get(k).length ? queue.get(k).shift() : ""));
     for (const [k, rest] of queue) if (rest.length) unmatched.push(k);
   }

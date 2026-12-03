@@ -41,9 +41,7 @@ test("numbered answers skip questions that have no answer line", async () => {
   assert.deepEqual(await values(["a1", "a2", "a5"]), ["", "two", "five"]);
 });
 
-// KNOWN BUG: <ol> numbers are used for sorting but not for matching "3. answer" lines (page.js uses only
-// labelNumberFor in the numbered-answers path). Marked todo so it is reported without failing the suite.
-test("<ol> numbering (start, value) maps answers to the right box", { todo: true }, async () => {
+test("<ol> numbering (start, value) maps answers to the right box", async () => {
   await load("ordered-list.html");
   await runInPage(page, "fill", "fields", ["3. Paris", "4. Madrid", "9. Rome"], "auto");
   assert.deepEqual(await values(["q3", "q4", "q9"]), ["Paris", "Madrid", "Rome"]);
