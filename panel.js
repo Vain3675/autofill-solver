@@ -1822,14 +1822,21 @@ $("fixErrors").addEventListener("click", async () => {
     }
 
     if (mode === "drag") {
-      // Get drag inventory for word bank
+      // Get drag inventory for word bank and image labels
       const dragRes = await chrome.scripting.executeScript({ target: { tabId: tab.id, allFrames: true }, func: run, args: ["inventory", "drag", [], "dom"] });
       const best = dragRes.filter((r) => r.result && r.result.count).sort((a, b) => b.result.count - a.result.count)[0];
       const dragInfo = best ? best.result : null;
       if (dragInfo && dragInfo.wordBank && dragInfo.wordBank.length) {
         feedbackText += `\nWORD BANK (only use labels from this list):\n${dragInfo.wordBank.join("\n")}\n`;
       }
-      feedbackText += "\nOutput one label per line, in the SAME order as the drop zones. Keep correct labels in place, change only the wrong ones.\n";
+      if (dragInfo && dragInfo.imageLabels && dragInfo.imageLabels.length) {
+        feedbackText += `\nIMAGE LABELS (the draggable items are pictures with these alt texts):\n`;
+        feedbackText += dragInfo.imageLabels.map((il) => `  Image ${il.index + 1}: alt="${il.alt}"`).join("\n") + "\n";
+        feedbackText += `\nUse the alt text to identify items. Output in format: CategoryName: alt_text (ONE item per line, NEVER comma-separated)\n`;
+      }
+      feedbackText += "\nLOOK AT THE SCREENSHOT — items have green 'Correct' or red 'Incorrect' labels on them.\n";
+      feedbackText += "Keep ALL items marked 'Correct' in their SAME category. Move ONLY items marked 'Incorrect' to a DIFFERENT category.\n";
+      feedbackText += "Output every item, one per line: CategoryName: item_alt_text\n";
     } else {
       feedbackText += "\nOutput the FULL list of answers, one per line, in the same order. Keep correct answers unchanged, replace wrong answers with new ones.\n";
     }

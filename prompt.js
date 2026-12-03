@@ -41,13 +41,26 @@ CRITICAL RULES FOR DRAG:
 3. One label per drop box per line, in drop-zone order (left to right, top to bottom).
 4. Each word bank label is used exactly once (unless duplicates exist in the bank).
 
-If boxes hold multiple labels, write the box heading with a colon, then its labels below:
-Category A:
-item one
-item two
+If boxes hold multiple labels (categorization), write each item on its OWN LINE with its category:
+Category A: item one
+Category A: item two
+Category B: item three
+Category B: item four
+
+NEVER put multiple items on one line. NEVER use commas to list items. ONE item per line.
 
 If labels are pictures (not text), use the IMAGE ALT TEXT as the label. The page lists them under [IMAGE ALT TEXTS]. Copy the alt text EXACTLY — the extension matches labels by alt text.
 Example: if the word bank shows images with alts "bookshelf", "lamp", "rug", output those English words, NOT Spanish translations.
+
+CATEGORIZATION EXERCISES (sorting items into rooms/categories):
+When categorizing furniture/objects into rooms for Spanish class:
+- el salón / la sala (living room): sofá, sillón (armchair), alfombra (rug), cuadro (hanging picture), mesa de centro (coffee table), estante/estantería (bookshelf), televisor, cortinas
+- la habitación / el dormitorio (bedroom): cama (bed), mesita de noche (bedside table), lámpara (lamp), cómoda (dresser/chest of drawers), escritorio (desk), armario (wardrobe/closet)
+- el comedor (dining room): mesa de comedor (dining table), sillas de comedor
+- la cocina (kitchen): fregadero (kitchen sink), estufa, refrigerador/nevera
+- el baño (bathroom): lavabo (bathroom sink), bañera (bathtub), ducha, inodoro
+- ninguno de los dos / neither: items that don't clearly belong in the given categories — look at ALL the categories offered and place each item in the BEST fit. If an item could go in multiple categories, pick the MOST TYPICAL room for it.
+Think carefully: a "couch" and a "sofa" are DIFFERENT items in these exercises. Check the alt text to identify each one precisely.
 
 NEVER output explanations, descriptions, or reasoning — ONLY the labels.
 

@@ -663,7 +663,14 @@ export async function run(action, kind, answers, order) {
       answers.forEach((l, i) => {
         const t = l.trim(); if (!t) return;
         const m = t.match(HEAD_RE);
-        if (m) { current = m[1].trim(); if (m[2]) tasks.push({ line: i + 1, zoneName: current, label: m[2] }); }
+        if (m) {
+          current = m[1].trim();
+          if (m[2]) {
+            // Split comma-separated items so each gets its own drag task
+            const items = m[2].includes(",") ? m[2].split(/,\s*/).filter(Boolean) : [m[2]];
+            items.forEach((item) => tasks.push({ line: i + 1, zoneName: current, label: item.trim() }));
+          }
+        }
         else if (current) tasks.push({ line: i + 1, zoneName: current, label: t });
       });
       used = "box headings";
