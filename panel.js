@@ -10,6 +10,30 @@ import { inspectGraph } from "./inspect.js";
 const $ = (id) => document.getElementById(id);
 const box = $("answers"), orderSel = $("order"), modeSel = $("mode"), statusEl = $("status"), help = $("help");
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// ---- Shared helpers ----
+// Strip invisible chars from pasted API keys (zero-width, non-breaking space, etc.)
+const cleanApiKey = (raw) => raw.replace(/[\s​-‍﻿ ]/g, "");
+
+// Expand "Category: a, b, c" into separate "Category: a\nCategory: b\nCategory: c" lines.
+// Used in solve, fix-errors, and image-label post-processing to ensure one drag per line.
+const HEAD_RE = /^([^:]{1,60}):\s*(.*)$/;
+function expandCommaSeparated(text) {
+  const lines = text.split("\n");
+  const expanded = [];
+  for (const line of lines) {
+    const t = line.trim();
+    if (!t) continue;
+    const m = t.match(HEAD_RE);
+    if (m && m[2] && m[2].includes(",")) {
+      const heading = m[1].trim();
+      m[2].split(/,\s*/).filter(Boolean).forEach((item) => expanded.push(heading + ": " + item.trim()));
+    } else {
+      expanded.push(t);
+    }
+  }
+  return expanded.join("\n");
+}
 // ---- Platform detection ----
 const PLATFORMS = [
   { id: "webassign",  name: "WebAssign",    re: /webassign\.net/i },
@@ -415,8 +439,8 @@ async function apiRequest(key, body) {
       });
       clearTimeout(timeout);
     } catch (e) {
-      if (e.name === "AbortError") throw new Error("Request cancelled.");
-      if (attempt < 2) { await sleep(1500 * (attempt + 1)); continue; }
+      if (e.name === "AbortError") throw new Error("Request timed out after 2 minutes. The page may be too large — try with fewer questions visible, or toggle off Full-page screenshot.");
+      if (attempt < 2) { log(`API attempt ${attempt + 1} failed: ${e.message} — retrying…`); await sleep(1500 * (attempt + 1)); continue; }
       throw new Error("Couldn't reach api.anthropic.com — check your internet connection.");
     }
     let data = null;
@@ -459,8 +483,8 @@ async function callClaude(key, system, content, messages, maxTokens) {
   }
   const txt = full.trim();
   if (!txt) {
-    const why = { refusal: "it declined to answer this page", end_turn: "it ended without writing anything", max_tokens: "it ran out of room" }[stop] || `stop reason "${stop}"`;
-    throw new Error(`Claude returned an empty reply (${why}). Try Solve → “Only questions on screen”, or solve fewer questions at a time.`);
+    const why = { refusal: “it declined to answer this page — try rephrasing or a different activity”, end_turn: “it ended without writing anything — try again”, max_tokens: “it ran out of room — try solving fewer questions” }[stop] || `stop reason “${stop}”`;
+    throw new Error(`Claude returned an empty reply (${why}).`);
   }
   return txt;
 }
@@ -504,8 +528,7 @@ const parseObj = (raw) => { const v = parseJson(raw, "{", "}"); return v && type
 
 // ---------------- solve ----------------
 async function solve() {
-  // strip spaces, zero-width and other invisible characters that sneak in when pasting
-  const key = $("apikey").value.replace(/[\s\u200B-\u200D\uFEFF\u00A0]/g, "");
+  const key = cleanApiKey($("apikey").value);
   if (key !== $("apikey").value) { $("apikey").value = key; save(); }
   if (!key) { setStatus("Add your Anthropic API key first (Options & AI settings).", "err"); $("opts").open = true; return null; }
   if (/[^\x21-\x7E]/.test(key)) {
@@ -828,25 +851,7 @@ async function solve() {
 
     // For grouped drag (Category: label), also split comma-separated items even without image labels
     if (!hasImageLabels) {
-      const HEAD_RE_SPLIT = /^([^:]{1,60}):\s*(.*)$/;
-      const lines = text.split("\n");
-      const needsSplit = lines.some((l) => {
-        const m = l.trim().match(HEAD_RE_SPLIT);
-        return m && m[2] && m[2].includes(",");
-      });
-      if (needsSplit) {
-        const expanded = [];
-        for (const line of lines) {
-          const m = line.trim().match(HEAD_RE_SPLIT);
-          if (m && m[2] && m[2].includes(",")) {
-            const heading = m[1].trim();
-            m[2].split(/,\s*/).filter(Boolean).forEach((item) => expanded.push(heading + ": " + item.trim()));
-          } else {
-            expanded.push(line);
-          }
-        }
-        text = expanded.join("\n");
-      }
+      text = expandCommaSeparated(text);
     }
 
     // Word bank validation: if we have a word bank, replace any answer not in it with the closest match
@@ -1072,6 +1077,7 @@ function findPageMediaUrls() {
 $("grabAudio").addEventListener("click", async () => {
   if (busy) return;
   busy = true; $("solve").disabled = true;
+  const grabBtn = $("grabAudio"); grabBtn.classList.add("busy");
   try {
     const tab = await activeTab();
     if (!tab) { setStatus("Couldn't find the activity tab.", "err"); return; }
@@ -1206,7 +1212,7 @@ $("grabAudio").addEventListener("click", async () => {
     }
 
     // Ask Claude for answers
-    const key = $("apikey").value.replace(/[\s​-‍﻿ ]/g, "");
+const key = cleanApiKey($("apikey").value);
     if (!key) {
       const transText = transcripts.map((t) => `${t.num}. ${t.text}`).join("\n");
       box.value = transText; save();
@@ -1220,8 +1226,8 @@ $("grabAudio").addEventListener("click", async () => {
     try {
       const texts = await chrome.scripting.executeScript({ target: { tabId: tab.id, allFrames: true }, func: () => document.body ? document.body.innerText : "" });
       pageText = texts.map((r) => r.result || "").sort((a, b) => b.length - a.length)[0] || "";
-    } catch (e) {}
-    try { shots = await captureShots(tab, $("fullpage").checked); } catch (e) {}
+    } catch (e) { log("page read failed: " + e.message); }
+    try { shots = await captureShots(tab, $("fullpage").checked); } catch (e) { log("screenshot failed: " + e.message); }
 
     const content = shots.map((data) => ({ type: "image", source: { type: "base64", media_type: "image/jpeg", data } }));
     const isDrag = modeSel.value === "drag";
@@ -1245,7 +1251,7 @@ $("grabAudio").addEventListener("click", async () => {
       setStatus(`Transcribed but Claude failed: ${e.message}\n\n${transText}`, "warn");
     }
   } catch (e) { setStatus(friendlyError(e), "err"); }
-  finally { busy = false; $("solve").disabled = false; }
+  finally { busy = false; $("solve").disabled = false; grabBtn.classList.remove("busy"); }
 });
 
 // ---------------- upload audio → transcribe → solve ----------------
@@ -1284,7 +1290,7 @@ $("audioFiles").addEventListener("change", async (e) => {
     setStatus(`Transcribed ${transcripts.length} clip${transcripts.length > 1 ? "s" : ""}.\n\n${transText}`, "ok");
 
     // Now ask Claude for answers if we have an API key
-    const key = $("apikey").value.replace(/[\s​-‍﻿ ]/g, "");
+const key = cleanApiKey($("apikey").value);
     if (!key) {
       box.value = transText; save();
       setStatus(`Transcribed ${transcripts.length} clip${transcripts.length > 1 ? "s" : ""} (no API key — showing transcripts only).\n\n${transText}`, "warn");
@@ -1393,11 +1399,22 @@ function renderStudy() {
     body.innerHTML = `<div class="flashcard" id="card"><div class="q">${esc(p.q)}</div>${flipped ? `<div class="a">${esc(p.a)}</div>` : `<small>Click to reveal</small>`}</div>
       <div class="row"><button class="btn" id="prevC">Previous</button><button class="btn" id="nextC">Next</button></div>
       <div class="count">${cardIdx + 1} / ${pairs.length}</div>`;
-    $("card").onclick = () => { flipped = !flipped; renderStudy(); };
+    const card = $("card");
+    card.tabIndex = 0; // make it focusable for keyboard nav
+    card.onclick = () => { flipped = !flipped; renderStudy(); };
+    card.focus();
     $("prevC").onclick = () => { cardIdx = (cardIdx - 1 + pairs.length) % pairs.length; flipped = false; renderStudy(); };
     $("nextC").onclick = () => { cardIdx = (cardIdx + 1) % pairs.length; flipped = false; renderStudy(); };
   });
 }
+// Keyboard navigation for flashcards (arrow keys + space)
+document.addEventListener("keydown", (e) => {
+  if (studyView !== "cards" || !document.getElementById("studyTab")?.classList.contains("on")) return;
+  if (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA" || e.target.tagName === "SELECT") return;
+  if (e.key === "ArrowRight" || e.key === "ArrowDown") { e.preventDefault(); $("nextC")?.click(); }
+  else if (e.key === "ArrowLeft" || e.key === "ArrowUp") { e.preventDefault(); $("prevC")?.click(); }
+  else if (e.key === " ") { e.preventDefault(); $("card")?.click(); }
+});
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 $("sets").addEventListener("change", () => { cardIdx = 0; flipped = false; order = null; chrome.storage.local.set({ studyCurrent: $("sets").value }); renderStudy(); });
 const setView = (v) => {
@@ -1405,7 +1422,7 @@ const setView = (v) => {
   ["viewCards", "viewList"].forEach((id) => {
     const el = $(id), active = (id === "viewCards" && v === "cards") || (id === "viewList" && v === "list");
     el.style.fontWeight = active ? "600" : "";
-    el.style.background = active ? "var(--accent-light)" : "";
+    el.style.background = active ? "var(--accent-soft)" : "";
     el.style.color = active ? "var(--accent)" : "";
   });
   renderStudy();
@@ -1426,6 +1443,24 @@ $("exportCsv").addEventListener("click", () => chrome.storage.local.get("study",
   a.href = URL.createObjectURL(new Blob(["\ufeff" + rows.join("\n")], { type: "text/csv" }));
   a.download = "study-list.csv";
   a.click();
+}));
+// Export for Anki (tab-separated .txt that Anki imports directly)
+$("exportAnki").addEventListener("click", () => chrome.storage.local.get("study", (d) => {
+  const study = d.study || {};
+  const rows = [];
+  Object.entries(study).forEach(([title, s]) => s.pairs.forEach((p) => {
+    // Anki format: front<TAB>back<TAB>tags
+    const front = String(p.q).replace(/\t/g, " ");
+    const back = String(p.a).replace(/\t/g, " ");
+    const tag = title.replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 40);
+    rows.push(`${front}\t${back}\t${tag}`);
+  }));
+  if (!rows.length) { setStatus("No study data to export.", "warn"); return; }
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([rows.join("\n")], { type: "text/plain" }));
+  a.download = "study-anki.txt";
+  a.click();
+  setStatus(`Exported ${rows.length} cards for Anki. Import with File → Import in Anki.`, "ok");
 }));
 $("delSet").addEventListener("click", () => {
   const name = $("sets").value; if (!name || !confirm(`Delete "${name}" from your study list?`)) return;
@@ -1814,9 +1849,11 @@ $("fixErrors").addEventListener("click", async () => {
   if (busy) return;
   busy = true; $("solve").disabled = true;
   const btn = $("fixErrors");
-  btn.disabled = true;
+  btn.disabled = true; btn.classList.add("busy");
+  const origText = btn.textContent;
+  btn.textContent = "Scanning…";
   try {
-    const key = $("apikey").value.replace(/[\s​-‍﻿ ]/g, "");
+const key = cleanApiKey($("apikey").value);
     if (!key) { setStatus("Add your Anthropic API key first.", "err"); $("opts").open = true; return; }
     const tab = await activeTab();
     if (!tab) { setStatus("Couldn't find the activity tab.", "err"); return; }
@@ -1937,7 +1974,8 @@ $("fixErrors").addEventListener("click", async () => {
 
     if (allResults.length === 0) {
       // No DOM markers found — use screenshot-only approach
-      setStatus("No answer markers found in the DOM. Using screenshot to detect errors…");
+      setStatus("No correct/incorrect markers found. Click \"Check My Work\" on the page first, then try Fix Errors again.", "warn");
+      log("hint: click Check My Work on the page so the correct/incorrect markers appear");
     }
 
     // Build feedback for Claude
@@ -2027,23 +2065,7 @@ $("fixErrors").addEventListener("click", async () => {
     // Parse the response
     let text;
     if (mode === "drag") {
-      text = cleanDragResponse(raw);
-      // Expand comma-separated items into one per line (same as main solve)
-      const HEAD_FIX = /^([^:]{1,60}):\s*(.*)$/;
-      const fixLines = text.split("\n");
-      const expanded = [];
-      for (const line of fixLines) {
-        const t = line.trim();
-        if (!t) continue;
-        const m = t.match(HEAD_FIX);
-        if (m && m[2] && m[2].includes(",")) {
-          const heading = m[1].trim();
-          m[2].split(/,\s*/).filter(Boolean).forEach((item) => expanded.push(heading + ": " + item.trim()));
-        } else {
-          expanded.push(t);
-        }
-      }
-      text = expanded.join("\n");
+      text = expandCommaSeparated(cleanDragResponse(raw));
     } else {
       const arr = parseArray(raw);
       if (arr) {
@@ -2074,7 +2096,7 @@ $("fixErrors").addEventListener("click", async () => {
     }
 
   } catch (e) { setStatus(friendlyError(e), "err"); }
-  finally { busy = false; $("solve").disabled = false; btn.disabled = false; }
+  finally { busy = false; $("solve").disabled = false; btn.disabled = false; btn.classList.remove("busy"); btn.textContent = origText; }
 });
 
 $("reloadPage").addEventListener("click", async () => {

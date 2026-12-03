@@ -134,6 +134,13 @@
   small { color: var(--text-muted); display: block; line-height: 1.4; font-size: 11px; }
   .sep { height: 1px; background: var(--border); margin: 8px 0; }
 
+  /* Busy state for buttons during async ops */
+  .btn.busy { opacity: .6; pointer-events: none; }
+  .btn.busy::after { content: "…"; }
+
+  /* Focus ring for keyboard navigation */
+  .flashcard:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
   /* Hidden but accessible selectors for JS */
   #mode, #order { display: none; }
 </style>
@@ -264,9 +271,10 @@
     <div id="studyBody"></div>
     <div class="row" style="margin-top:8px">
       <button id="exportCsv" class="btn">Export CSV</button>
+      <button id="exportAnki" class="btn">Export Anki</button>
       <button id="delSet" class="btn danger">Delete</button>
     </div>
-    <small style="margin-top:6px">Solved answers auto-save here. Click a card to flip.</small>
+    <small style="margin-top:6px">Solved answers auto-save here. Click a card to flip. Use arrow keys to navigate.</small>
   </section>
 </main>
 <script type="module" src="panel.js"></script>
