@@ -10,7 +10,22 @@ import { inspectGraph } from "./inspect.js";
 const $ = (id) => document.getElementById(id);
 const box = $("answers"), orderSel = $("order"), modeSel = $("mode"), statusEl = $("status"), help = $("help");
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const isWebAssign = (tab) => /webassign\.net/i.test((tab && tab.url) || "");
+// ---- Platform detection ----
+const PLATFORMS = [
+  { id: "webassign",  name: "WebAssign",    re: /webassign\.net/i },
+  { id: "mcgrawhill", name: "McGraw Hill",  re: /mheducation\.com|mcgraw[-.]?hill|connect\.mheducation/i },
+  { id: "canvas",     name: "Canvas",       re: /instructure\.com|\.canvas\./i },
+  { id: "cengage",    name: "Cengage",      re: /cengage\.com|mindtap|webassign\.net.*cengage/i },
+  { id: "pearson",    name: "Pearson",      re: /pearson\.com|mylab|mastering/i },
+  { id: "chegg",      name: "Chegg",        re: /chegg\.com/i },
+  { id: "aleks",      name: "ALEKS",        re: /aleks\.com/i },
+];
+function detectPlatform(tab) {
+  const url = (tab && tab.url) || "";
+  for (const p of PLATFORMS) { if (p.re.test(url)) return p; }
+  return null;
+}
+const isWebAssign = (tab) => detectPlatform(tab)?.id === "webassign";
 const OS_RE = /<os>([\s\S]*?)<\/os>/;
 const objectsOf = (xml) => (String(xml || "").match(OS_RE) || [])[1] || "";
 let busy = false;
@@ -389,9 +404,11 @@ async function solve() {
   const tab = await activeTab();
   if (!tab) { setStatus("Couldn't find the activity tab. Click on it, then try again.", "err"); return null; }
   const mode = modeSel.value;
-  setStatus("Reading the page…");
+  const platform = detectPlatform(tab);
+  setStatus(platform ? `Reading ${platform.name} page…` : "Reading the page…");
 
   newLog("Solve", tab);
+  if (platform) log(`platform: ${platform.name} (${platform.id})`);
 
   // Short response mode: read question, ask Claude, put answer in the text box
   if (mode === "short") return solveShortResponse(tab, key);
@@ -575,6 +592,7 @@ async function solve() {
 
   content.push({ type: "text", text:
     `MODE: ${mode === "fields" ? "FIELDS" : "DRAG"}\n` +
+    (platform ? `PLATFORM: ${platform.name}\n` : "") +
     (shots.length > 1 ? `(${shots.length} screenshots, top to bottom of the activity)\n` : "") +
     `\nPAGE TEXT:\n${pageText}\n\n` +
     (inventory ? `FIELDS (${inventory.length}, in fill order):\n${JSON.stringify(inventory, null, 1)}` : "") +
@@ -1320,7 +1338,7 @@ const qLabel = (it) => {
 const plainOf = (a) => (a == null ? "" : Array.isArray(a) ? a.join("; ") : typeof a === "object" ? String(a.plain ?? a.typed ?? "") : String(a));
 let waAnswers = null, waItems = null;
 async function detectWebAssign(tab) {
-  if (!/webassign\.net/i.test(tab.url || "")) return null;
+  if (!isWebAssign(tab)) return null;
   const onlyVisible = $("scope").value === "visible";
   const res = await chrome.scripting.executeScript({ target: { tabId: tab.id }, world: "MAIN", func: waScan, args: [onlyVisible] });
   const r = res[0] && res[0].result;
