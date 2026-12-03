@@ -37,7 +37,6 @@
   ::-webkit-scrollbar { width: 5px; } ::-webkit-scrollbar-track { background: transparent; }
   ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
 
-  /* Header */
   header { display: flex; align-items: center; justify-content: space-between; padding: 6px 10px; background: var(--surface); border-bottom: 1px solid var(--border); position: sticky; top: 0; z-index: 10; }
   header nav { display: flex; gap: 2px; background: var(--bg); border-radius: var(--radius-sm); padding: 2px; }
   header nav button { border: 0; background: none; padding: 5px 14px; font-size: 12px; font-weight: 500; cursor: pointer; color: var(--text-sec); border-radius: 4px; transition: .15s; }
@@ -49,19 +48,37 @@
   main { padding: 10px; }
   .tab { display: none; } .tab.on { display: block; }
 
-  /* Solve button */
-  #solve { width: 100%; padding: 11px 16px; border: 0; border-radius: var(--radius); font-size: 14px; font-weight: 600; cursor: pointer; color: #fff; background: linear-gradient(135deg, var(--accent), var(--accent-hover)); box-shadow: 0 2px 8px rgba(124,58,237,.3); transition: .15s; position: relative; }
+  /* Solve */
+  #solve { width: 100%; padding: 11px 16px; border: 0; border-radius: var(--radius); font-size: 14px; font-weight: 600; cursor: pointer; color: #fff; background: linear-gradient(135deg, var(--accent), var(--accent-hover)); box-shadow: 0 2px 8px rgba(124,58,237,.3); transition: .15s; }
   #solve:hover:not(:disabled) { transform: translateY(-1px); box-shadow: 0 4px 16px rgba(124,58,237,.35); }
   #solve:active:not(:disabled) { transform: translateY(0); }
   #solve:disabled { opacity: .7; cursor: not-allowed; transform: none; box-shadow: none; }
   .spinner { display: none; width: 14px; height: 14px; border: 2px solid rgba(255,255,255,.3); border-top-color: #fff; border-radius: 50%; animation: spin .6s linear infinite; vertical-align: middle; margin-right: 6px; }
   #solve.loading .spinner { display: inline-block; }
   @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* Detection badge */
+  #detected {
+    margin-top: 6px; padding: 8px 10px; border-radius: var(--radius-sm);
+    background: var(--surface); border: 1px solid var(--border);
+    font-size: 12px; color: var(--text-sec); display: flex; align-items: center; gap: 8px;
+    transition: .2s;
+  }
+  #detected .badge {
+    display: inline-flex; align-items: center; gap: 4px;
+    padding: 2px 8px; border-radius: 10px; font-size: 11px; font-weight: 600;
+  }
+  #detected .badge.platform { background: var(--accent-soft); color: var(--accent); }
+  #detected .badge.mode { background: var(--blue-soft); color: var(--blue); }
+  #detected .badge.count { background: var(--green-soft); color: var(--green); }
+  #detected .sep { color: var(--border); }
+  #detected.scanning { opacity: .6; }
   .hint { color: var(--text-muted); font-size: 11px; margin-top: 3px; }
   kbd { background: var(--surface-hover); border: 1px solid var(--border); border-radius: 3px; padding: 1px 4px; font-size: 10px; font-family: var(--mono); }
 
   /* Cards */
   .card-section { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 10px 12px; margin-top: 8px; box-shadow: var(--shadow); }
+  .card-section[hidden] { display: none; }
   .card-header { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: .6px; color: var(--text-muted); margin-bottom: 6px; display: flex; align-items: center; gap: 5px; }
   .card-header .dot { width: 6px; height: 6px; border-radius: 50%; flex-shrink: 0; }
 
@@ -96,11 +113,9 @@
   #status.info { display: block; background: var(--info-bg); color: var(--info-text); border-left-color: var(--blue); }
   #reloadPage { display: none; margin-top: 6px; }
 
-  /* Toggle */
   .toggle { display: flex; gap: 7px; align-items: center; margin-top: 5px; font-size: 12px; color: var(--text-sec); }
   .toggle input[type=checkbox] { accent-color: var(--accent); width: 14px; height: 14px; flex-shrink: 0; }
 
-  /* Collapsible */
   details { margin-top: 8px; }
   details > summary { cursor: pointer; color: var(--text-muted); font-size: 12px; font-weight: 500; padding: 5px 0; list-style: none; display: flex; align-items: center; gap: 5px; }
   details > summary:hover { color: var(--text-sec); }
@@ -108,7 +123,6 @@
   details[open] > summary::before { transform: rotate(90deg); }
   details > summary::-webkit-details-marker { display: none; }
 
-  /* Study */
   .flashcard { border: 1px solid var(--border); border-radius: var(--radius); padding: 20px; margin-top: 10px; min-height: 120px; cursor: pointer; display: flex; flex-direction: column; justify-content: center; background: var(--surface); box-shadow: var(--shadow); transition: .15s; text-align: center; }
   .flashcard:hover { box-shadow: var(--shadow-lg); }
   .flashcard .q { font-size: 13px; color: var(--text-sec); }
@@ -119,6 +133,9 @@
   #log { max-height: 180px; overflow: auto; font: 11px/1.4 var(--mono); background: var(--bg); color: var(--text-sec); padding: 8px; border-radius: var(--radius-sm); white-space: pre-wrap; margin: 6px 0; border: 1px solid var(--border); }
   small { color: var(--text-muted); display: block; line-height: 1.4; font-size: 11px; }
   .sep { height: 1px; background: var(--border); margin: 8px 0; }
+
+  /* Hidden but accessible selectors for JS */
+  #mode, #order { display: none; }
 </style>
 </head>
 <body>
@@ -132,30 +149,25 @@
 <main>
   <section id="fillTab" class="tab on">
     <button id="solve"><span class="spinner"></span><span class="label">✨ Solve with AI</span></button>
-    <div class="hint"><kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd> solve &amp; fill</div>
 
-    <div class="card-section">
-      <div class="card-header"><span class="dot" style="background:var(--accent)"></span>Activity</div>
-      <label>Type <select id="mode">
-        <option value="fields">Text boxes / dropdowns / radio</option>
-        <option value="drag">Drag and drop</option>
-        <option value="short">Short response / essay</option>
-      </select></label>
-      <label>Fill order <select id="order">
-        <option value="dom" selected>Page code (auto-fixes)</option>
-        <option value="auto">Auto (1., 2., … labels)</option>
-        <option value="rows">Rows (left→right, top→bottom)</option>
-        <option value="columns">Columns (top→bottom, left→right)</option>
-      </select></label>
+    <!-- Auto-detected platform + mode badge -->
+    <div id="detected" class="scanning">
+      <span>Scanning page…</span>
     </div>
 
+    <!-- Hidden selectors — set by auto-detect, used by solve logic -->
+    <select id="mode"><option value="fields">Fields</option><option value="drag">Drag</option><option value="short">Short</option></select>
+    <select id="order"><option value="dom" selected>dom</option><option value="auto">auto</option><option value="rows">rows</option><option value="columns">columns</option></select>
+    <select id="scope"><option value="all" selected>all</option><option value="visible">visible</option></select>
+
+    <!-- Answers -->
     <div class="card-section">
       <div class="card-header"><span class="dot" style="background:var(--blue)"></span>Answers</div>
       <textarea id="answers" placeholder="Answers appear here after solving"></textarea>
       <small id="help"></small>
       <div class="row">
         <button id="preview" class="btn">Preview</button>
-        <button id="pick" class="btn">Pick zones</button>
+        <button id="pick" class="btn" style="display:none">Pick zones</button>
         <button id="fill" class="btn primary">Fill</button>
       </div>
       <div class="row">
@@ -164,21 +176,42 @@
       </div>
     </div>
 
-    <div class="card-section">
-      <div class="card-header"><span class="dot" style="background:var(--orange)"></span>Audio</div>
+    <!-- McGraw Hill tools — shown when platform detected -->
+    <div class="card-section" id="mhTools" hidden>
+      <div class="card-header"><span class="dot" style="background:var(--orange)"></span>McGraw Hill</div>
       <div class="toggle"><input type="checkbox" id="skipAudio"><span>Skip audio — text only</span></div>
       <div class="row" style="margin-top:5px">
-        <button id="grabAudio" class="btn">🔊 Grab</button>
-        <button id="uploadAudio" class="btn">🎧 Upload</button>
+        <button id="grabAudio" class="btn">🔊 Grab audio</button>
+        <button id="uploadAudio" class="btn">🎧 Upload audio</button>
       </div>
       <input type="file" id="audioFiles" multiple accept="audio/*,video/*,.mp3,.wav,.m4a,.ogg,.webm,.mp4,.aac,.flac" style="display:none">
     </div>
 
-    <details id="mathTools">
-      <summary>Math / WebAssign</summary>
+    <!-- WebAssign tools — shown when platform detected -->
+    <div class="card-section" id="waTools" hidden>
+      <div class="card-header"><span class="dot" style="background:var(--green)"></span>WebAssign</div>
       <div class="row"><button id="checkBoxes" class="btn">Check boxes</button><button id="inspect" class="btn">Inspect graph</button></div>
       <div class="row"><button id="learnGraphs" class="btn">Learn graphs</button><button id="testGraphs" class="btn">Graph test</button></div>
-    </details>
+      <div class="toggle" style="margin-top:5px"><input type="checkbox" id="autoreload"><span>Auto-reload for graphs</span></div>
+      <div class="toggle"><input type="checkbox" id="autosave" checked><span>Auto-save progress</span></div>
+    </div>
+
+    <!-- Canvas tools — shown when platform detected -->
+    <div class="card-section" id="canvasTools" hidden>
+      <div class="card-header"><span class="dot" style="background:var(--red)"></span>Canvas</div>
+      <label>Reference URL <input id="refurl" type="text" value="https://assets.openstax.org/oscms-prodcms/media/documents/World_History_Volume_1-WEB.pdf"></label>
+      <small id="refurlHelp">AI uses this textbook for short-response answers.</small>
+    </div>
+
+    <!-- Generic audio tools — shown for unrecognized platforms with audio -->
+    <div class="card-section" id="audioTools" hidden>
+      <div class="card-header"><span class="dot" style="background:var(--orange)"></span>Audio</div>
+      <div class="toggle"><input type="checkbox" id="skipAudioGeneric"><span>Skip audio — text only</span></div>
+      <div class="row" style="margin-top:5px">
+        <button id="grabAudioGeneric" class="btn">🔊 Grab audio</button>
+        <button id="uploadAudioGeneric" class="btn">🎧 Upload audio</button>
+      </div>
+    </div>
 
     <div id="status"></div>
     <button id="reloadPage" class="btn wide" style="display:none">Reload page to show answers</button>
@@ -196,10 +229,13 @@
         <div class="toggle"><input type="checkbox" id="useaudio" checked><span>Auto-transcribe audio</span></div>
         <div class="toggle"><input type="checkbox" id="fullpage"><span>Full-page screenshot</span></div>
         <div class="toggle"><input type="checkbox" id="savestudy" checked><span>Save to Study tab</span></div>
-        <div class="toggle"><input type="checkbox" id="autoreload"><span>WebAssign: auto-reload</span></div>
-        <div class="toggle"><input type="checkbox" id="autosave" checked><span>WebAssign: auto-save</span></div>
         <div class="sep"></div>
-        <label>Scope <select id="scope"><option value="all">Whole page</option><option value="visible">Visible only</option></select></label>
+        <label>Fill order <select id="orderOverride">
+          <option value="auto">Auto-detect</option>
+          <option value="dom">Page code order</option>
+          <option value="rows">Rows (left→right)</option>
+          <option value="columns">Columns (top→bottom)</option>
+        </select></label>
         <label>Speed <select id="speed"><option value="accurate">Accurate (Sonnet)</option><option value="fast">Fast (Haiku)</option></select></label>
         <label>Audio language <select id="audiolang">
           <option value="">Auto-detect</option>
@@ -209,8 +245,6 @@
           <option value="arabic">Arabic</option><option value="russian">Russian</option><option value="latin">Latin</option>
         </select></label>
         <div class="sep"></div>
-        <label>Reference URL <input id="refurl" type="text" value="https://assets.openstax.org/oscms-prodcms/media/documents/World_History_Volume_1-WEB.pdf"></label>
-        <small id="refurlHelp" style="display:none">Source for short-response answers.</small>
         <label>API key <input id="apikey" type="password" placeholder="sk-ant-..." autocomplete="off"></label>
         <label>Model <input id="model" type="text" placeholder="claude-sonnet-5-5"></label>
         <small style="margin-top:4px">Key stays in this browser. Sent only to api.anthropic.com.</small>

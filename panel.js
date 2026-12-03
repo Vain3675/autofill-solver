@@ -52,6 +52,136 @@ const setSolveLoading = (loading, text) => {
   btn.querySelector(".label").textContent = text || (loading ? "Solving…" : "✨ Solve with AI");
 };
 
+// ---- Auto page scan ----
+// Scans the active tab's page to detect content type (fields, drag, short response, audio)
+async function scanPage(tab) {
+  if (!tab) return null;
+  try {
+    const results = await chrome.scripting.executeScript({ target: { tabId: tab.id, allFrames: true }, func: () => {
+      const vis = (el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== "hidden"; };
+      const textInputs = [...document.querySelectorAll("input[type=text]:not([readonly]), input:not([type]):not([readonly])")].filter(vis).length;
+      const textareas = [...document.querySelectorAll("textarea:not([readonly])")].filter(vis);
+      const selects = [...document.querySelectorAll("select")].filter(vis).length;
+      const radios = [...new Set([...document.querySelectorAll("input[type=radio]")].filter(vis).map((r) => r.name))].length;
+      const checkboxes = [...document.querySelectorAll("input[type=checkbox]")].filter(vis).length;
+      // Drag detection
+      const ZONE_RE = /drop.?zone|droppable|drop.?target|drop.?area|dnd.?target/i;
+      const dropZones = [...document.querySelectorAll("[class], [id]")].filter((el) => {
+        const c = (el.className || "") + " " + (el.id || "");
+        return ZONE_RE.test(c) && vis(el) && el.getBoundingClientRect().width > 20;
+      }).length;
+      const draggables = [...document.querySelectorAll("[draggable=true], [class*=draggable], [class*=drag-item]")].filter(vis).length;
+      // Audio/video
+      const audioEls = document.querySelectorAll("audio").length;
+      const videoEls = document.querySelectorAll("video, iframe[src*=youtube], iframe[src*=vimeo]").length;
+      const playBtns = [...document.querySelectorAll("button, a, [role=button]")].filter((el) => /^(re)?play\b|^reproducir|^listen|^▶/i.test((el.textContent || "").trim()) && (el.textContent || "").trim().length < 20 && vis(el)).length;
+      // Short response indicators
+      const bigTextareas = textareas.filter((t) => t.getBoundingClientRect().height > 80).length;
+      const tinyMCE = document.querySelectorAll("iframe[id*=mce], [class*=tinymce], [contenteditable=true]").length;
+      return {
+        textInputs, textareas: textareas.length, selects, radios, checkboxes,
+        dropZones, draggables, audioEls, videoEls, playBtns,
+        bigTextareas, tinyMCE,
+        fields: textInputs + selects + radios
+      };
+    } });
+    // Merge results from all frames
+    const merged = { textInputs: 0, textareas: 0, selects: 0, radios: 0, checkboxes: 0, dropZones: 0, draggables: 0, audioEls: 0, videoEls: 0, playBtns: 0, bigTextareas: 0, tinyMCE: 0, fields: 0 };
+    for (const r of results) {
+      if (!r.result) continue;
+      for (const k of Object.keys(merged)) merged[k] += r.result[k] || 0;
+    }
+    // Determine mode
+    let mode = "fields", modeLabel = "Text boxes";
+    if (merged.dropZones >= 2 || merged.draggables >= 3) { mode = "drag"; modeLabel = "Drag & drop"; }
+    else if ((merged.bigTextareas >= 1 || merged.tinyMCE >= 1) && merged.fields <= 2) { mode = "short"; modeLabel = "Short response"; }
+    const hasAudio = merged.audioEls > 0 || merged.videoEls > 0 || merged.playBtns > 0;
+    const count = mode === "drag" ? Math.max(merged.dropZones, merged.draggables) : mode === "short" ? merged.bigTextareas + merged.tinyMCE : merged.fields;
+    return { ...merged, mode, modeLabel, hasAudio, count };
+  } catch (e) {
+    return null; // Can't scan (chrome:// page, etc.)
+  }
+}
+
+// ---- Auto-detect: platform + content ----
+let lastDetect = { platform: null, scan: null };
+async function autoDetect() {
+  const el = $("detected");
+  el.classList.add("scanning");
+  el.innerHTML = "<span>Scanning…</span>";
+  const tab = await activeTab();
+  if (!tab) {
+    el.classList.remove("scanning");
+    el.innerHTML = "<span>No active tab</span>";
+    return;
+  }
+  const platform = detectPlatform(tab);
+  const scan = await scanPage(tab);
+  lastDetect = { platform, scan };
+
+  // Auto-set the mode selector
+  if (scan) {
+    modeSel.value = scan.mode;
+    // Show/hide pick zones button for drag mode
+    $("pick").style.display = scan.mode === "drag" ? "" : "none";
+  }
+
+  // Auto-set fill order
+  const orderOv = $("orderOverride");
+  if (orderOv && orderOv.value !== "auto") {
+    orderSel.value = orderOv.value;
+  } else {
+    orderSel.value = "dom"; // default
+  }
+
+  // Build the detection badge
+  const parts = [];
+  if (platform) parts.push(`<span class="badge platform">${platform.name}</span>`);
+  if (scan) {
+    parts.push(`<span class="badge mode">${scan.modeLabel}</span>`);
+    if (scan.count > 0) parts.push(`<span class="badge count">${scan.count} items</span>`);
+    if (scan.hasAudio) parts.push(`<span class="badge" style="background:var(--orange-soft);color:var(--orange)">🔊 Audio</span>`);
+  }
+  if (!parts.length) parts.push("<span>Open a supported page to get started</span>");
+  el.innerHTML = parts.join('<span class="sep">·</span>');
+  el.classList.remove("scanning");
+
+  // Show/hide platform-specific tool sections
+  const mh = $("mhTools"), wa = $("waTools"), cv = $("canvasTools"), au = $("audioTools");
+  const pid = platform ? platform.id : "";
+
+  // McGraw Hill: show audio + drag tools
+  mh.hidden = pid !== "mcgrawhill";
+  // WebAssign: show math tools
+  wa.hidden = pid !== "webassign";
+  // Canvas: show short response tools
+  cv.hidden = pid !== "canvas";
+  // Generic audio: show for non-MH platforms that have audio
+  au.hidden = pid === "mcgrawhill" || !(scan && scan.hasAudio);
+
+  log(`auto-detect: ${platform ? platform.name : "unknown"} | ${scan ? scan.modeLabel + " (" + scan.count + ")" : "no scan"} | audio: ${scan ? scan.hasAudio : "?"}`);
+}
+
+// Wire up generic audio buttons to the same handlers as the MH ones
+document.addEventListener("click", (e) => {
+  if (e.target.id === "grabAudioGeneric") $("grabAudio").click();
+  if (e.target.id === "uploadAudioGeneric") $("uploadAudio").click();
+});
+// Wire up generic skipAudio to the main one
+const syncSkipAudio = () => {
+  const mh = $("skipAudio"), gen = $("skipAudioGeneric");
+  if (gen) gen.checked = mh.checked;
+};
+if ($("skipAudio")) $("skipAudio").addEventListener("change", syncSkipAudio);
+if ($("skipAudioGeneric")) $("skipAudioGeneric").addEventListener("change", () => { $("skipAudio").checked = $("skipAudioGeneric").checked; save(); });
+
+// Run auto-detect on panel open and tab switch
+setTimeout(autoDetect, 300); // slight delay for panel to initialize
+chrome.tabs.onActivated.addListener(() => setTimeout(autoDetect, 500));
+chrome.tabs.onUpdated.addListener((tabId, info) => {
+  if (info.status === "complete") setTimeout(autoDetect, 500);
+});
+
 // Turn Chrome's "can't inject here" errors into something readable.
 function friendlyError(e) {
   const m = (e && e.message) || String(e);
@@ -94,40 +224,28 @@ document.querySelectorAll("header nav button").forEach((b) => b.addEventListener
 }));
 
 // ---------------- settings ----------------
-const HELP = {
-  fields: "Line 1 fills the first box, line 2 the second. Leave a line blank to skip a box. Or number them (\u201c1. D\u201d) to match each answer to its question number.",
-  short: "Reads the question from the page and writes a short response. Set a Reference URL in Options for textbook-based answers.",
-  drag: "One label per box in order, or a box name with a colon followed by its labels, like “Category:”."
-};
 const CHECKS = ["autofill", "useaudio", "fullpage", "savestudy", "autosave", "autoreload", "skipAudio"];
 const DEFAULT_MODEL = "claude-sonnet-5-5", FAST_MODEL = "claude-haiku-5-5";
 const modelName = () => ($("speed").value === "fast" ? FAST_MODEL : ($("model").value.trim() || DEFAULT_MODEL));
-function updateMode() {
-  help.textContent = HELP[modeSel.value] || "";
-  $("pick").style.display = modeSel.value === "drag" ? "" : "none";
-  const refHelp = $("refurlHelp"); if (refHelp) refHelp.style.display = modeSel.value === "short" ? "" : "none";
-}
 function save() {
-  const d = { answers: box.value, order: orderSel.value, mode: modeSel.value, apikey: $("apikey").value.trim(), model: $("model").value.trim(), audiolang: $("audiolang").value, speed: $("speed").value, scope: $("scope").value, refurl: ($("refurl") && $("refurl").value.trim()) || "" };
-  CHECKS.forEach((c) => (d[c] = $(c).checked));
+  const d = { answers: box.value, order: orderSel.value, mode: modeSel.value, apikey: $("apikey").value.trim(), model: $("model").value.trim(), audiolang: $("audiolang").value, speed: $("speed").value, refurl: ($("refurl") && $("refurl").value.trim()) || "" };
+  const ov = $("orderOverride"); if (ov) d.orderOverride = ov.value;
+  CHECKS.forEach((c) => { const el = $(c); if (el) d[c] = el.checked; });
   chrome.storage.local.set(d);
 }
 chrome.storage.local.get(null, (d) => {
   if (d.answers) box.value = d.answers;
   if (d.order) orderSel.value = d.order;
-  if (d.mode) modeSel.value = d.mode;
   if (d.apikey) $("apikey").value = d.apikey;
   if (d.model) $("model").value = d.model;
   if (typeof d.audiolang === "string") $("audiolang").value = d.audiolang;
   if (d.speed) $("speed").value = d.speed;
-  if (d.scope) $("scope").value = d.scope;
   if (d.refurl && $("refurl")) $("refurl").value = d.refurl;
-  CHECKS.forEach((c) => { if (typeof d[c] === "boolean") $(c).checked = d[c]; });
-  updateMode();
+  if (d.orderOverride && $("orderOverride")) $("orderOverride").value = d.orderOverride;
+  CHECKS.forEach((c) => { const el = $(c); if (el && typeof d[c] === "boolean") el.checked = d[c]; });
 });
-[box, orderSel, $("apikey"), $("model"), $("audiolang"), $("speed"), $("scope"), $("refurl"), ...CHECKS.map($)].filter(Boolean).forEach((el) => el.addEventListener("change", save));
+[box, $("apikey"), $("model"), $("audiolang"), $("speed"), $("refurl"), $("orderOverride"), ...CHECKS.map($)].filter(Boolean).forEach((el) => el.addEventListener("change", save));
 box.addEventListener("input", save);
-modeSel.addEventListener("change", () => { updateMode(); save(); });
 
 const activeTab = async () => (await chrome.tabs.query({ active: true, currentWindow: true }))[0];
 
@@ -403,8 +521,14 @@ async function solve() {
   save();
   const tab = await activeTab();
   if (!tab) { setStatus("Couldn't find the activity tab. Click on it, then try again.", "err"); return null; }
-  const mode = modeSel.value;
+  // Fresh auto-detect before solving
   const platform = detectPlatform(tab);
+  const scan = await scanPage(tab);
+  if (scan) {
+    modeSel.value = scan.mode;
+    $("pick").style.display = scan.mode === "drag" ? "" : "none";
+  }
+  const mode = modeSel.value;
   setStatus(platform ? `Reading ${platform.name} page…` : "Reading the page…");
 
   newLog("Solve", tab);
